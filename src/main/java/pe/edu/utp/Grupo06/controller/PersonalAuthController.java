@@ -38,6 +38,36 @@ public class PersonalAuthController {
                 e.getTelefono(), e.getActivo(), e.getRol());
     }
 
+    public record ActualizarPerfilPersonalRequest(
+            String nombreCompleto,
+            String email,
+            String telefono,
+            String passwordActual,
+            String nuevaPassword
+    ) {}
+
+    @PutMapping("/me")
+    public UsuarioResponseDTO actualizarPerfil(Authentication authentication,
+                                               @RequestBody ActualizarPerfilPersonalRequest body) {
+        Long id = Long.parseLong(authentication.getName());
+        try {
+            Empleado e = empleadoService.actualizarPerfil(
+                    id,
+                    body.nombreCompleto(),
+                    body.email(),
+                    body.telefono(),
+                    body.passwordActual(),
+                    body.nuevaPassword()
+            );
+            return new UsuarioResponseDTO(e.getId(), e.getUsername(), e.getNombreCompleto(), e.getEmail(),
+                    e.getTelefono(), e.getActivo(), e.getRol());
+        } catch (IllegalArgumentException | IllegalStateException | pe.edu.utp.Grupo06.exception.ValidacionException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            throw new IllegalArgumentException(ex.getMessage(), ex);
+        }
+    }
+
     private LoginResponseDTO respuesta(Empleado e) {
         return new LoginResponseDTO(e.getId(), e.getUsername(), e.getNombreCompleto(), e.getEmail(),
                 e.getRol(), "Autenticación exitosa", tokens.emitirParaEmpleado(e), "Bearer", TokenService.DURACION_SEGUNDOS);

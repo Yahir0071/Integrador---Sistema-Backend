@@ -21,6 +21,8 @@ public class ProductoResponseDTO {
     private BigDecimal precioCompra;
     private BigDecimal precioVenta;
     private Integer stockActual;
+    private Integer stockReservado;
+    private Integer stockDisponible;
     private Integer stockMinimo;
     private Boolean estado;
     private Long categoriaId;
@@ -29,4 +31,14 @@ public class ProductoResponseDTO {
     private String proveedorRazonSocial;
     private UnidadMedida unidadMedida;
     private Boolean bajoStock;
+
+    public ProductoResponseDTO(Long id, String codigo, String nombre, String marca, String descripcion,
+                               BigDecimal precioCompra, BigDecimal precioVenta, Integer stockActual,
+                               Integer stockMinimo, Boolean estado, Long categoriaId, String categoriaNombre,
+                               Long proveedorId, String proveedorRazonSocial, UnidadMedida unidadMedida,
+                               Boolean bajoStock) {
+        this(id, codigo, nombre, marca, descripcion, precioCompra, precioVenta, stockActual, 0,
+                stockActual != null ? stockActual : 0, stockMinimo, estado, categoriaId, categoriaNombre,
+                proveedorId, proveedorRazonSocial, unidadMedida, bajoStock);
+    }
 }

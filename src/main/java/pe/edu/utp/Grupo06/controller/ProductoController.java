@@ -146,6 +146,7 @@ public class ProductoController {
 
     private ProductoResponseDTO mapearADTO(Producto p) {
         boolean bajoStock = p.getStockActual() <= p.getStockMinimo();
+        int reservado = p.getStockReservado() != null ? p.getStockReservado() : 0;
         return new ProductoResponseDTO(
                 p.getId(),
                 p.getCodigo(),
@@ -155,6 +156,8 @@ public class ProductoController {
                 p.getPrecioCompra(),
                 p.getPrecioVenta(),
                 p.getStockActual(),
+                reservado,
+                p.getStockDisponible(),
                 p.getStockMinimo(),
                 p.getEstado(),
                 p.getCategoria() != null ? p.getCategoria().getId() : null,
