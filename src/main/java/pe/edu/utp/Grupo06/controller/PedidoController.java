@@ -16,6 +16,12 @@ public class PedidoController {
  private Long id(Principal p){return Long.parseLong(p.getName());}
  @GetMapping("/api/tienda") public TiendaConfig.Datos tienda(){return tienda.datos();}
  @PostMapping("/api/pedidos") public PedidoDTO crear(Principal p,@Valid @RequestBody CrearPedido body){return pedidos.crear(id(p),body);}
+ @PostMapping(value="/api/pedidos/prueba",consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+ public PedidoDTO crearPrueba(Principal p,@Valid @RequestPart(value="pedido",required=false) CrearPedido body,@RequestPart(value="archivo",required=false) MultipartFile archivo)throws IOException {
+  if(body==null||archivo==null||archivo.isEmpty())throw new IllegalArgumentException("Adjunte el pedido y una imagen de prueba");
+  if(archivo.getSize()>3*1024*1024)throw new IllegalArgumentException("Máximo 3 MB");
+  return pedidos.crearPruebaConComprobante(id(p),body,archivo.getBytes());
+ }
  @GetMapping("/api/pedidos") public List<PedidoDTO> mios(Principal p){return pedidos.mios(id(p));}
  @GetMapping("/api/pedidos/{pedido}") public PedidoDTO ver(Principal p,@PathVariable Long pedido){return pedidos.ver(pedido,id(p));}
  @PostMapping("/api/pedidos/{pedido}/cancelar") public PedidoDTO cancelar(Principal p,@PathVariable Long pedido){return pedidos.cancelar(pedido,id(p));}

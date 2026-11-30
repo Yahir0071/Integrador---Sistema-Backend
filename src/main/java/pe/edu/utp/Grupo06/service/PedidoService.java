@@ -73,6 +73,18 @@ public class PedidoService {
  }
 
  public PedidoDTO crear(Long clienteId,CrearPedido solicitud) {
+  return crear(clienteId,solicitud,null);
+ }
+
+ public PedidoDTO crearPruebaConComprobante(Long clienteId,CrearPedido solicitud,byte[] bytes) {
+  if(!tienda.demo)throw new PedidoConflictException("El envío de pedidos de prueba no está habilitado");
+  String tipo=validarImagen(bytes);
+  return crear(clienteId,solicitud,new ReciboPrueba(bytes,tipo,hash(bytes)));
+ }
+
+ private record ReciboPrueba(byte[] bytes,String tipo,String hash) {}
+
+ private PedidoDTO crear(Long clienteId,CrearPedido solicitud,ReciboPrueba recibo) {
   var cliente=clientes.findLockedById(clienteId).orElseThrow(()->new AccessDeniedException("Cuenta no disponible"));
   if(!Boolean.TRUE.equals(cliente.getActivo())) throw new AccessDeniedException("Cuenta de cliente inactiva");
   if(solicitud==null||solicitud.clave()==null||!solicitud.clave().matches("[a-fA-F0-9-]{36}")||solicitud.items()==null||solicitud.items().isEmpty()||solicitud.items().size()>50) throw new IllegalArgumentException("Carrito inválido");
@@ -82,11 +94,20 @@ public class PedidoService {
   }
   String huella=hash(items.values().stream().map(i->i.productoId()+":"+i.cantidad()+":"+i.precioEsperado().stripTrailingZeros().toPlainString()).reduce("",(a,b)->a+";"+b).getBytes(StandardCharsets.UTF_8));
   var anterior=pedidos.findByClienteIdAndClave(clienteId,solicitud.clave());
-  if(anterior.isPresent()) { if(!anterior.get().getHuella().equals(huella)) throw new PedidoConflictException("La clave corresponde a otra compra");return dto(anterior.get()); }
+  if(anterior.isPresent()) {
+   var previo=anterior.get();
+   if(!previo.getHuella().equals(huella))throw new PedidoConflictException("La clave corresponde a otra compra");
+   if(recibo!=null && (!previo.isDemo() || !comprobantes.findById(previo.getId())
+      .filter(c->recibo.hash().equals(c.getHash()) && referenciaPrueba(solicitud).equals(c.getOperacion())).isPresent())) {
+    throw new PedidoConflictException("La clave corresponde a otro comprobante");
+   }
+   return dto(previo);
+  }
+  if(recibo!=null && comprobantes.existsByHash(recibo.hash()))throw new PedidoConflictException("Este comprobante ya fue utilizado");
   if(pedidos.existsByClienteIdAndEstadoIn(clienteId,List.of(EstadoPedido.PENDIENTE_PAGO,EstadoPedido.PENDIENTE_VERIFICACION))) throw new PedidoConflictException("Ya tiene un pedido pendiente. Revíselo en Mis pedidos.");
   Pedido p=new Pedido();p.setCliente(cliente);p.setClave(solicitud.clave());p.setHuella(huella);
   p.setNumero("NOVA-"+UUID.randomUUID().toString().substring(0,18).toUpperCase(Locale.ROOT));
-  p.setEstado(EstadoPedido.PENDIENTE_PAGO);p.setDemo(tienda.demo);p.setCreado(LocalDateTime.now());p.setVence(p.getCreado().plusMinutes(10));
+  p.setEstado(recibo==null?EstadoPedido.PENDIENTE_PAGO:EstadoPedido.PENDIENTE_VERIFICACION);p.setDemo(tienda.demo);p.setCreado(LocalDateTime.now());p.setVence(p.getCreado().plusMinutes(10));
   p.setTitular(tienda.titular);p.setTelefonoYape(tienda.telefono);p.setDireccion(tienda.direccion);p.setHorario(tienda.horario);
   BigDecimal total=BigDecimal.ZERO;
   for(var item:items.values()) {
@@ -100,7 +121,17 @@ public class PedidoService {
    p.getLineas().add(l);total=total.add(l.getPrecio().multiply(BigDecimal.valueOf(l.getCantidad())));
   }
   if(total.compareTo(new BigDecimal("99999999.99"))>0) throw new IllegalArgumentException("Total fuera del límite");
-  p.setTotal(total);p=pedidos.saveAndFlush(p);evento(p,clienteId,p.isDemo()?"Pedido de demostración creado. No realice transferencias.":"Pedido creado. Reserva de 10 minutos.");return dto(p);
+  p.setTotal(total);p=pedidos.saveAndFlush(p);
+  if(recibo!=null) {
+   var c=new ComprobantePedido();c.setPedidoId(p.getId());c.setHash(recibo.hash());
+   c.setContenido(recibo.bytes());c.setTipo(recibo.tipo());c.setOperacion(referenciaPrueba(solicitud));
+   comprobantes.saveAndFlush(c);
+   evento(p,clienteId,"Comprobante de prueba recibido. Pendiente de verificación del personal.");
+  } else evento(p,clienteId,p.isDemo()?"Pedido de demostración creado. No realice transferencias.":"Pedido creado. Reserva de 10 minutos.");
+  return dto(p);
+ }
+ private static String referenciaPrueba(CrearPedido solicitud) {
+  return "PRUEBA-"+solicitud.clave();
  }
  @Transactional(readOnly=true) public List<PedidoDTO> mios(Long actor){cliente(actor);return dtos(pedidos.findTop100ByClienteIdOrderByCreadoDesc(actor));}
  @Transactional(readOnly=true) public List<PedidoDTO> todos(Long actor){personal(actor);return dtos(pedidos.findTop200ByOrderByCreadoDesc());}

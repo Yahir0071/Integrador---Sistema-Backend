@@ -47,6 +47,31 @@ class PedidoIntegrationTest {
  PedidoDTO crear(int cantidad){return service.crear(cliente,request(cantidad));}
  byte[] imagen()throws Exception{var image=new BufferedImage(8,8,BufferedImage.TYPE_INT_RGB);image.setRGB(1,1,new java.util.Random().nextInt());var out=new ByteArrayOutputStream();javax.imageio.ImageIO.write(image,"png",out);return out.toByteArray();}
  PedidoDTO pagado()throws Exception{var p=crear(2);service.adjuntar(p.id(),cliente,imagen(),"DEMO-001");return service.aprobar(p.id(),staff,true);}
+ @Test void pruebaConComprobanteEsAtomicaEIdempotente()throws Exception{
+  var req=request(2);byte[] bytes=imagen();
+  assertThrows(IllegalArgumentException.class,()->service.crearPruebaConComprobante(cliente,req,new byte[5]));
+  assertTrue(service.mios(cliente).isEmpty());assertEquals(0,productos.findById(producto).orElseThrow().getStockReservado());
+  var creado=service.crearPruebaConComprobante(cliente,req,bytes);
+  assertEquals("PENDIENTE_VERIFICACION",creado.estado());assertTrue(creado.demo());
+  assertEquals(creado.id(),service.crearPruebaConComprobante(cliente,req,bytes).id());
+  assertThrows(RuntimeException.class,()->service.crearPruebaConComprobante(cliente,req,imagen()));
+  assertEquals(1,service.mios(cliente).size());assertEquals(2,productos.findById(producto).orElseThrow().getStockReservado());
+ }
+ @Test void pruebaHttpSinArchivoNoReserva()throws Exception{
+  var req=request(2);String data="""
+   --pedido-test
+   Content-Disposition: form-data; name="pedido"
+   Content-Type: application/json
+
+   {"clave":"%s","items":[{"productoId":%d,"cantidad":2,"precioEsperado":%s}]}
+   --pedido-test--
+   """.formatted(req.clave(),producto,precio.toPlainString()).replace("\n","\r\n");
+  var response=HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:"+port+"/api/pedidos/prueba"))
+   .header("Authorization","Bearer "+token(cliente)).header("Content-Type","multipart/form-data; boundary=pedido-test")
+   .POST(HttpRequest.BodyPublishers.ofString(data)).build(),HttpResponse.BodyHandlers.ofString());
+  assertEquals(400,response.statusCode(),response.body());
+  assertTrue(service.mios(cliente).isEmpty());assertEquals(0,productos.findById(producto).orElseThrow().getStockReservado());
+ }
  @Test void idempotenciaYReserva(){var req=request(2);var a=service.crear(cliente,req);assertEquals(a.id(),service.crear(cliente,req).id());assertEquals(2,productos.findById(producto).orElseThrow().getStockReservado());assertEquals(1,productos.findById(producto).orElseThrow().getStockDisponible());assertThrows(RuntimeException.class,()->service.crear(cliente,new CrearPedido(req.clave(),List.of(new CrearPedido.Item(producto,1,precio)))));}
  @Test void cancelarLiberaUnaSolaVez(){var p=crear(2);service.cancelar(p.id(),cliente);service.cancelar(p.id(),cliente);assertEquals(0,productos.findById(producto).orElseThrow().getStockReservado());assertEquals(3,productos.findById(producto).orElseThrow().getStockActual());}
  @Test void precioYAcceso(){assertThrows(RuntimeException.class,()->service.crear(cliente,new CrearPedido(UUID.randomUUID().toString(),List.of(new CrearPedido.Item(producto,1,new BigDecimal("0.01"))))));var p=crear(1);assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.ver(p.id(),otro));assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.todos(cliente));assertThrows(org.springframework.security.access.AccessDeniedException.class,()->service.crear(staff,request(1)));}
