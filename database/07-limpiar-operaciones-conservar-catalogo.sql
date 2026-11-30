@@ -43,7 +43,7 @@ WHERE nombre = 'Lacteos';
 INSERT INTO public.empleados (username, password, nombre_completo, email, telefono, rol, activo, creado_en)
 VALUES (
     'admin',
-    '$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy',
+    '$2a$10$o4P1HaRSaqiOGs7/DLlLoOjk6iAHzzIYrRip4.8LYybk8g5e4UacC',
     'Administrador Principal',
     'admin@comercialnova.pe',
     '999000001',
